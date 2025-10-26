@@ -1,0 +1,140 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id          String   @id @default(cuid())
+  clerkId     String   @unique
+  email       String   @unique
+  name        String?
+  companyName String?
+  planTier    PlanTier @default(FREE)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  projects    Project[]
+  subscription Subscription?
+}
+
+model Project {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  name      String
+  domain    String?
+  branding  Json?
+  settings  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  widgets   Widget[]
+  testimonials Testimonial[]
+  events    Event[]
+}
+
+model Widget {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id])
+  type       WidgetType
+  variant    WidgetVariant
+  config     Json?
+  publicKey  String   @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  events     Event[]
+}
+
+model Testimonial {
+  id            String   @id @default(cuid())
+  projectId     String
+  project       Project  @relation(fields: [projectId], references: [id])
+  authorName    String
+  authorEmail   String?
+  roleOrCompany String?
+  rating        Int?
+  text          String?
+  videoUrl      String?
+  imageUrl      String?
+  source        Source
+  status        Status    @default(PENDING)
+  consent       Boolean   @default(false)
+  tags          String[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Event {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id])
+  widgetId  String?
+  widget    Widget?  @relation(fields: [widgetId], references: [id])
+  type      EventType
+  metadata  Json?
+  timestamp DateTime @default(now())
+}
+
+model Subscription {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id])
+  stripeCustomerId     String   @unique
+  stripeSubscriptionId String   @unique
+  status               SubscriptionStatus
+  plan                 PlanTier
+  currentPeriodEnd     DateTime
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+enum PlanTier {
+  FREE
+  STARTER
+  PRO
+}
+
+enum WidgetType {
+  COLLECT
+  DISPLAY
+}
+
+enum WidgetVariant {
+  FORM
+  CAROUSEL
+  GRID
+  BADGE
+}
+
+enum Source {
+  MANUAL
+  WIDGET
+  GOOGLE
+  FACEBOOK
+  TRUSTPILOT
+}
+
+enum Status {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum EventType {
+  FORM_VIEW
+  FORM_SUBMIT
+  WIDGET_VIEW
+  WIDGET_CLICK
+  VIDEO_PLAY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INCOMPLETE
+  CANCELED
+  PAST_DUE
+  TRIALING
+}
