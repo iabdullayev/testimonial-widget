@@ -1,0 +1,283 @@
+// Enhanced Prisma Schema for Testimonial Widget
+// Includes analytics, media support, and branding
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User & Authentication
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  accounts      Account[]
+  sessions      Session[]
+  projects      Project[]
+  
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// Projects
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  userId      String
+  slug        String   @unique
+  apiKey      String   @unique @default(cuid())
+  
+  // Branding configuration
+  branding    Json?    // { logo, primaryColor, secondaryColor, fontFamily }
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  testimonials  Testimonial[]
+  widgets       Widget[]
+  analytics     Analytics[]
+  
+  @@index([userId])
+  @@index([slug])
+  @@map("projects")
+}
+
+// Testimonials
+model Testimonial {
+  id          String            @id @default(cuid())
+  projectId   String
+  
+  // Testimonial content
+  name        String
+  email       String?
+  company     String?
+  role        String?
+  content     String            @db.Text
+  rating      Int?              @default(5)
+  
+  // Media
+  imageUrl    String?
+  videoUrl    String?
+  thumbnailUrl String?
+  
+  // Metadata
+  status      TestimonialStatus @default(PENDING)
+  submittedAt DateTime          @default(now())
+  approvedAt  DateTime?
+  featured    Boolean           @default(false)
+  
+  // Source tracking
+  sourceUrl   String?
+  ipAddress   String?
+  userAgent   String?
+  
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@index([projectId])
+  @@index([status])
+  @@index([submittedAt])
+  @@map("testimonials")
+}
+
+enum TestimonialStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SPAM
+}
+
+// Widgets
+model Widget {
+  id          String       @id @default(cuid())
+  projectId   String
+  name        String
+  type        WidgetType
+  
+  // Widget configuration
+  config      Json         // Layout, filters, styles, etc.
+  
+  // Display settings
+  isActive    Boolean      @default(true)
+  
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  events      WidgetEvent[]
+  
+  @@index([projectId])
+  @@map("widgets")
+}
+
+enum WidgetType {
+  FORM          // Collection form
+  CAROUSEL      // Testimonial carousel
+  GRID          // Grid layout
+  BADGE         // Single badge
+  WALL          // Wall of love
+}
+
+// Analytics & Events
+model Analytics {
+  id                    String   @id @default(cuid())
+  projectId             String
+  date                  DateTime @default(now()) @db.Date
+  
+  // Testimonial metrics
+  totalTestimonials     Int      @default(0)
+  approvedTestimonials  Int      @default(0)
+  pendingTestimonials   Int      @default(0)
+  rejectedTestimonials  Int      @default(0)
+  
+  // Widget metrics
+  widgetViews           Int      @default(0)
+  widgetClicks          Int      @default(0)
+  formSubmissions       Int      @default(0)
+  formViews             Int      @default(0)
+  
+  // Engagement metrics
+  clickThroughRate      Float?   // CTR = clicks / views
+  conversionRate        Float?   // CR = submissions / form views
+  
+  // Media metrics
+  videoTestimonials     Int      @default(0)
+  imageTestimonials     Int      @default(0)
+  textOnlyTestimonials  Int      @default(0)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  project               Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@unique([projectId, date])
+  @@index([projectId])
+  @@index([date])
+  @@map("analytics")
+}
+
+// Real-time event tracking
+model WidgetEvent {
+  id          String    @id @default(cuid())
+  widgetId    String
+  eventType   EventType
+  
+  // Event context
+  metadata    Json?     // Additional event data
+  ipAddress   String?
+  userAgent   String?
+  referer     String?
+  
+  timestamp   DateTime  @default(now())
+  
+  widget      Widget    @relation(fields: [widgetId], references: [id], onDelete: Cascade)
+  
+  @@index([widgetId])
+  @@index([eventType])
+  @@index([timestamp])
+  @@map("widget_events")
+}
+
+enum EventType {
+  WIDGET_VIEW
+  WIDGET_CLICK
+  WIDGET_LOAD
+  FORM_VIEW
+  FORM_START
+  FORM_SUBMIT
+  FORM_ERROR
+  TESTIMONIAL_CLICK
+  VIDEO_PLAY
+  VIDEO_COMPLETE
+}
+
+// Media uploads tracking
+model MediaUpload {
+  id          String      @id @default(cuid())
+  
+  // File information
+  fileName    String
+  fileSize    Int         // in bytes
+  mimeType    String
+  s3Key       String      @unique
+  s3Url       String
+  
+  // Processing status
+  status      UploadStatus @default(PROCESSING)
+  
+  // Media type
+  mediaType   MediaType
+  
+  // Optimization results
+  originalSize    Int?
+  compressedSize  Int?
+  compressionRate Float?
+  thumbnailUrl    String?
+  
+  // Metadata
+  width       Int?
+  height      Int?
+  duration    Int?        // for videos, in seconds
+  
+  uploadedAt  DateTime    @default(now())
+  processedAt DateTime?
+  
+  @@index([s3Key])
+  @@index([status])
+  @@map("media_uploads")
+}
+
+enum UploadStatus {
+  UPLOADING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  THUMBNAIL
+}
